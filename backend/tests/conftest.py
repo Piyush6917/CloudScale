@@ -1,30 +1,35 @@
-﻿import pytest
+﻿
+import os
 
-from fastapi.testclient import TestClient
+# Tests use an isolated SQLite database.
+# No local PostgreSQL credentials are required.
+os.environ.setdefault("DB_PASSWORD", "test-password")
+
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
+from fastapi.testclient import TestClient
 
 from app.core.database import Base, get_db
 from app.main import app
-from app.models.product import Product
 
 
-@pytest.fixture
+@pytest.fixture()
 def client():
-    test_engine = create_engine(
+    engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
 
     TestingSessionLocal = sessionmaker(
-        bind=test_engine,
-        autoflush=False,
         autocommit=False,
+        autoflush=False,
+        bind=engine,
     )
 
-    Base.metadata.create_all(bind=test_engine)
+    Base.metadata.create_all(bind=engine)
 
     def override_get_db():
         db = TestingSessionLocal()
@@ -39,5 +44,5 @@ def client():
         yield test_client
 
     app.dependency_overrides.clear()
-    Base.metadata.drop_all(bind=test_engine)
-    test_engine.dispose()
+    Base.metadata.drop_all(bind=engine)
+    engine.dispose()
